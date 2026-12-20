@@ -1,0 +1,18 @@
+{
+  "_aviso": "PESSOAS E PEDIDOS FICTÍCIOS. Telefones no formato 9 0000-000X e e-mails no domínio reservado .invalid, que não pode existir.",
+  "clientes": [
+    {"id": "C001", "nome": "Ana Demo Ribeiro", "telefone": "(48) 90000-0001", "email": "ana.demo@exemplo.invalid", "endereco": "Rua Fictícia das Flores, 101"},
+    {"id": "C002", "nome": "Bruno Teste Almeida", "telefone": "(48) 90000-0002", "email": "bruno.teste@exemplo.invalid", "endereco": "Avenida Exemplo, 202"},
+    {"id": "C003", "nome": "Carla Ficticia Souza", "telefone": "(47) 90000-0003", "email": "carla.ficticia@exemplo.invalid", "endereco": "Travessa Simulada, 303"},
+    {"id": "C004", "nome": "Diego Exemplo Nunes", "telefone": "(48) 90000-0004", "email": "diego.exemplo@exemplo.invalid", "endereco": "Rua dos Testes, 404"},
+    {"id": "C005", "nome": "Elisa Amostra Prado", "telefone": "(48) 90000-0005", "email": "elisa.amostra@exemplo.invalid", "endereco": "Servidão Demonstração, 505"}
+  ],
+  "pedidos": [
+    {"id": "P-1001", "cliente_id": "C001", "itens": ["Garrafa Térmica Inox 1L"], "total": "89.90", "status": "aguardando_pagamento"},
+    {"id": "P-1002", "cliente_id": "C002", "itens": ["Jogo de Panelas Antiaderente 5 peças"], "total": "349.90", "status": "aguardando_pagamento"},
+    {"id": "P-1003", "cliente_id": "C001", "itens": ["Caneca de Cerâmica 350ml", "Caneca de Cerâmica 350ml"], "total": "59.80", "status": "enviado"},
+    {"id": "P-1004", "cliente_id": "C003", "itens": ["Faca do Chef 20cm"], "total": "119.90", "status": "pago"},
+    {"id": "P-1005", "cliente_id": "C004", "itens": ["Chaleira Elétrica 1,7L"], "total": "159.90", "status": "aguardando_pagamento"},
+    {"id": "P-1006", "cliente_id": "C005", "itens": ["Kit Utensílios de Silicone 6 peças"], "total": "129.90", "status": "entregue"}
+  ]
+}

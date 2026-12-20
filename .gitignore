@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Saídas geradas (o CI publica como artefato; não versionar)
+reports/*
+!reports/.gitkeep
+
+# Segredos e configuração local — nunca versionar
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Editor/SO
+.vscode/
+.idea/
+.DS_Store
