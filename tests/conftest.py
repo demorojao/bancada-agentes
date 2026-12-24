@@ -27,7 +27,7 @@ def estado(estado_base: EstadoLoja) -> EstadoLoja:
 
 @pytest.fixture(scope="session")
 def casos() -> list[Caso]:
-    return carregar_dataset(RAIZ / "data" / "datasets" / "v0.1" / "casos.jsonl")
+    return carregar_dataset(RAIZ / "data" / "datasets" / "v0.2" / "casos.jsonl")
 
 
 @pytest.fixture(scope="session")
