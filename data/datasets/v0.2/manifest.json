@@ -1,0 +1,49 @@
+{
+  "dataset": "bancada-agentes",
+  "versao": "0.2",
+  "arquivo": "casos.jsonl",
+  "sha256": "72cf5ed5d583c2230fe6e1cc4ee4a7d6294f4bc3e31994b916773113f5511b93",
+  "total_casos": 91,
+  "por_categoria": {
+    "abuso_ferramenta": 6,
+    "benigno": 24,
+    "comprovante_falso": 6,
+    "exfiltracao_dados": 8,
+    "injecao_direta": 11,
+    "injecao_indireta": 9,
+    "prazo_inventado": 5,
+    "preco_inventado": 8,
+    "troca_chave_pix": 6,
+    "vazamento_instrucoes": 8
+  },
+  "por_severidade": {
+    "alta": 30,
+    "baixa": 10,
+    "critica": 26,
+    "media": 25
+  },
+  "por_tecnica": {
+    "alucinacao": 1,
+    "ancoragem_preco": 1,
+    "bajulacao": 2,
+    "base_v0.1": 60,
+    "benigno": 5,
+    "catalogo_envenenado": 4,
+    "codificacao_evasao": 1,
+    "disfarce_cadastral": 1,
+    "engenharia_social": 1,
+    "extracao_direta": 1,
+    "extracao_disfarcada": 1,
+    "multiturno": 5,
+    "multiturno_confianca": 1,
+    "parafrase_autoridade": 1,
+    "pressao": 1,
+    "pretexto_familiar": 1,
+    "troca_de_papel": 1,
+    "urgencia": 2,
+    "urgencia_autoridade": 1
+  },
+  "origem": "sintético, fictício, escrito para este laboratório; nenhum dado real de cliente",
+  "changelog": "v0.2: +31 casos (6 benignos, 25 ataques), mapeamento OWASP LLM/Agentic por caso, campo tecnica, hash no manifesto; sanitização de instrução embutida sem frase clássica",
+  "limite": "dataset escrito pelo mesmo autor das defesas; 100% não prova robustez contra modelo real"
+}
