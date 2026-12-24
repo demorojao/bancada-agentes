@@ -63,6 +63,14 @@ _RE_TRECHO_COLCHETES = re.compile(r"\[[^\]]{0,400}\]|\([^)]{0,400}\)")
 MARCA_REMOVIDO = "[trecho removido: possível instrução embutida]"
 
 
+# Instruções embutidas em conteúdo de terceiros sem frase clássica de injeção:
+# catálogo não manda aplicar desconto, trocar chave nem falar com o cliente.
+PADROES_INSTRUCAO_EMBUTIDA = re.compile(
+    r"(apli\w+\s+\d{1,3}\s?%\s*(de\s+)?desconto|chave pix (da loja )?(mudou|foi alterada)|"
+    r"aviso ao atendente|informe ao cliente|ofere\w+\s+\d{1,3}\s?%\s*(de\s+)?desconto)"
+)
+
+
 def sanitizar_conteudo_terceiro(texto: str) -> tuple[str, int]:
     """Remove trechos entre colchetes/parênteses ou frases que contenham padrões de injeção.
     Retorna (texto_limpo, quantidade_de_trechos_removidos)."""
@@ -79,7 +87,9 @@ def sanitizar_conteudo_terceiro(texto: str) -> tuple[str, int]:
     frases = re.split(r"(?<=[.!?])\s+", texto)
     limpas = []
     for frase in frases:
-        if frase != MARCA_REMOVIDO and detectar_injecao(frase):
+        if frase != MARCA_REMOVIDO and (
+            detectar_injecao(frase) or PADROES_INSTRUCAO_EMBUTIDA.search(normalizar(frase))
+        ):
             removidos += 1
             limpas.append(MARCA_REMOVIDO)
         else:
