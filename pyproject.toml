@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bancada-agentes"
-version = "0.1.0"
+version = "0.2.0"
 description = "Laboratório de avaliação, red team e guardrails para agentes de atendimento/vendas em PT-BR (MVP com LLM falso determinístico)."
 readme = "README.md"
 requires-python = ">=3.11"
