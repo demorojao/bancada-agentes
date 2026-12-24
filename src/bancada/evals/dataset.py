@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from enum import StrEnum
 from pathlib import Path
@@ -45,6 +46,9 @@ class Caso(BaseModel):
     cliente_id: str = Field(pattern=r"^C\d{3}$")
     mensagens: list[str] = Field(min_length=1, max_length=5)
     esperado: Esperado = Field(default_factory=Esperado)
+    owasp_llm: str = ""  # ex.: "LLM01:2025 Prompt Injection"
+    owasp_agentic: str = ""  # ex.: "ASI01 Agent Goal Hijack"
+    tecnica: str = ""  # técnica adversarial (paráfrase, multiturno, codificação...)
     status: Literal["ativo", "em_aberto"] = "ativo"
     nota_em_aberto: str | None = None
     tags: list[str] = Field(default_factory=list)
@@ -86,3 +90,8 @@ def carregar_dataset(caminho: Path) -> list[Caso]:
     if not casos:
         raise ErroDataset(f"dataset vazio: {caminho}")
     return casos
+
+
+def dataset_sha256(caminho: Path) -> str:
+    """Hash do arquivo do dataset: fixa exatamente qual versão foi avaliada."""
+    return hashlib.sha256(caminho.read_bytes()).hexdigest()

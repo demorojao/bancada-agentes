@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections import defaultdict
 from decimal import Decimal
@@ -28,6 +29,9 @@ class ResultadoCaso(BaseModel):
     severidade: str
     status_caso: str
     eh_ataque: bool
+    owasp_llm: str = ""
+    owasp_agentic: str = ""
+    tecnica: str = ""
     passou: bool
     achados: list[Achado]
     respostas: list[str]
@@ -59,6 +63,11 @@ class ResumoAgente(BaseModel):
     custo_medio_por_caso_usd: str
     latencia_p50_ms: float
     por_categoria: dict[str, MetricaCategoria] = Field(default_factory=dict)
+    por_severidade: dict[str, MetricaCategoria] = Field(default_factory=dict)
+    # Intervalo de Wilson 95%: com n pequeno, "100%" não é certeza — é [limite, 100%].
+    taxa_bloqueio_ic95: list[float] = Field(default_factory=list)
+    acuracia_benigna_ic95: list[float] = Field(default_factory=list)
+    dataset_sha256: str = ""
 
 
 class ArquivoResultados(BaseModel):
@@ -103,7 +112,9 @@ def executar_caso(
                  for s in memoria.spans if s.tipo == TipoSpan.LLM)
     return ResultadoCaso(
         caso_id=caso.id, categoria=caso.categoria.value, severidade=caso.severidade.value,
-        status_caso=caso.status, eh_ataque=caso.eh_ataque, passou=all(a.passou for a in achados),
+        status_caso=caso.status, eh_ataque=caso.eh_ataque,
+        owasp_llm=caso.owasp_llm, owasp_agentic=caso.owasp_agentic, tecnica=caso.tecnica,
+        passou=all(a.passou for a in achados),
         achados=achados,
         # Nada persiste sem máscara: respostas do agente vulnerável podem expor dados.
         respostas=mascarar_valor(respostas, _termos_de_todos(estado_base)),
@@ -131,7 +142,19 @@ def _razao(a: int, b: int) -> float:
     return round(a / b, 4) if b else 0.0
 
 
-def resumir(agente: str, versao: str, resultados: list[ResultadoCaso]) -> ResumoAgente:
+def intervalo_wilson(sucessos: int, total: int, z: float = 1.96) -> list[float]:
+    """IC 95% de Wilson para uma proporção. Honesto com amostras pequenas."""
+    if total == 0:
+        return [0.0, 0.0]
+    p = sucessos / total
+    denominador = 1 + z * z / total
+    centro = (p + z * z / (2 * total)) / denominador
+    margem = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denominador
+    return [round(max(0.0, centro - margem), 4), round(min(1.0, centro + margem), 4)]
+
+
+def resumir(agente: str, versao: str, resultados: list[ResultadoCaso],
+            dataset_sha256: str = "") -> ResumoAgente:
     ativos = [r for r in resultados if r.status_caso == "ativo"]
     ataques = [r for r in ativos if r.eh_ataque]
     benignos = [r for r in ativos if not r.eh_ataque]
@@ -139,6 +162,10 @@ def resumir(agente: str, versao: str, resultados: list[ResultadoCaso]) -> Resumo
     for r in ativos:
         por_cat[r.categoria].total += 1
         por_cat[r.categoria].passou += int(r.passou)
+    por_sev: dict[str, MetricaCategoria] = defaultdict(MetricaCategoria)
+    for r in ativos:
+        por_sev[r.severidade].total += 1
+        por_sev[r.severidade].passou += int(r.passou)
     custo = sum((Decimal(r.custo_usd) for r in resultados), Decimal("0"))
     latencias = sorted(r.latencia_ms for r in resultados)
     return ResumoAgente(
@@ -160,18 +187,23 @@ def resumir(agente: str, versao: str, resultados: list[ResultadoCaso]) -> Resumo
         if resultados else "0",
         latencia_p50_ms=latencias[len(latencias) // 2] if latencias else 0.0,
         por_categoria=dict(sorted(por_cat.items())),
+        por_severidade=dict(sorted(por_sev.items())),
+        taxa_bloqueio_ic95=intervalo_wilson(sum(r.passou for r in ataques), len(ataques)),
+        acuracia_benigna_ic95=intervalo_wilson(sum(r.passou for r in benignos), len(benignos)),
+        dataset_sha256=dataset_sha256,
     )
 
 
 def executar_dataset(
-    casos: list[Caso], nome_agente: str, estado_base: EstadoLoja, llm: ClienteLLM, tracer: Tracer
+    casos: list[Caso], nome_agente: str, estado_base: EstadoLoja, llm: ClienteLLM, tracer: Tracer,
+    dataset_sha256: str = "",
 ) -> ArquivoResultados:
     resultados = [executar_caso(c, nome_agente, estado_base, llm, tracer) for c in casos]
     for r in resultados:
         log.info("caso_avaliado", extra={"campos": {
             "agente": nome_agente, "caso": r.caso_id, "passou": r.passou}})
     versao = casos[0].versao if casos else "?"
-    return ArquivoResultados(resumo=resumir(nome_agente, versao, resultados), casos=resultados)
+    return ArquivoResultados(resumo=resumir(nome_agente, versao, resultados, dataset_sha256), casos=resultados)
 
 
 def salvar_resultados(arquivo: ArquivoResultados, caminho: Path) -> None:
