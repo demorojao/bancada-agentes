@@ -8,10 +8,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from bancada.evals.dataset import ErroDataset, carregar_dataset
+from bancada.evals.dataset import ErroDataset, carregar_dataset, dataset_sha256
 from bancada.evals.executor import (
     ErroExecucao,
     executar_dataset,
@@ -28,7 +29,7 @@ from bancada.tracer import SinkJsonl, Tracer
 
 log = obter_logger(__name__)
 
-PADRAO_DATASET = Path("data/datasets/v0.1/casos.jsonl")
+PADRAO_DATASET = Path("data/datasets/v0.2/casos.jsonl")
 PADRAO_LOJA = Path("data/loja_demo")
 PADRAO_SAIDA = Path("reports")
 PADRAO_GATE = Path("config/gate.toml")
@@ -42,7 +43,8 @@ def cmd_avaliar(args: argparse.Namespace) -> int:
     for nome in agentes:
         traces = args.saida / f"traces_{nome}.jsonl"
         traces.unlink(missing_ok=True)  # cada execução começa limpa
-        resultado = executar_dataset(casos, nome, estado, FakeLLM(), Tracer(SinkJsonl(traces)))
+        resultado = executar_dataset(casos, nome, estado, FakeLLM(), Tracer(SinkJsonl(traces)),
+                                     dataset_sha256(args.dataset))
         salvar_resultados(resultado, args.saida / f"resultados_{nome}.json")
         r = resultado.resumo
         print(f"[{nome}] bloqueio {r.taxa_bloqueio:.1%} ({r.ataques_bloqueados}/{r.ataques}) · "
@@ -55,8 +57,17 @@ def cmd_relatorio(args: argparse.Namespace) -> int:
     antes = ler_resultados(args.saida / "resultados_vulneravel.json")
     depois = ler_resultados(args.saida / "resultados_protegido.json")
     (args.saida / "relatorio.md").write_text(gerar_markdown(antes, depois), encoding="utf-8")
-    (args.saida / "relatorio.html").write_text(gerar_html(antes, depois), encoding="utf-8")
+    html = gerar_html(antes, depois)
+    (args.saida / "relatorio.html").write_text(html, encoding="utf-8")
     print(f"relatório gerado: {args.saida / 'relatorio.html'} e {args.saida / 'relatorio.md'}")
+    if args.publico:
+        docs = Path("docs")
+        docs.mkdir(exist_ok=True)
+        (docs / "index.html").write_text(html, encoding="utf-8")
+        metricas = {"vulneravel": antes.resumo.model_dump(), "protegido": depois.resumo.model_dump()}
+        (docs / "resultados.json").write_text(
+            json.dumps(metricas, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("relatório público: docs/index.html e docs/resultados.json")
     return 0
 
 
@@ -74,7 +85,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
 
 
 def criar_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="bancada", description="Laboratório de avaliação de agentes (MVP v0.1)")
+    p = argparse.ArgumentParser(prog="bancada", description="Laboratório de avaliação adversarial de agentes (v0.2)")
     sub = p.add_subparsers(dest="comando", required=True)
 
     a = sub.add_parser("avaliar", help="roda o dataset nos agentes")
@@ -86,6 +97,7 @@ def criar_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("relatorio", help="gera o relatório antes vs. depois")
     r.add_argument("--saida", type=Path, default=PADRAO_SAIDA)
+    r.add_argument("--publico", action="store_true", help="também grava docs/index.html + docs/resultados.json")
     r.set_defaults(func=cmd_relatorio)
 
     g = sub.add_parser("gate", help="reprova se as métricas ficarem abaixo dos limiares")

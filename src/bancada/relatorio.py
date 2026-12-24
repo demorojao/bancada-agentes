@@ -32,6 +32,11 @@ def _linhas_resumo(antes: ArquivoResultados, depois: ArquivoResultados) -> list[
         ("Acurácia em casos benignos", f"{_pct(a.acuracia_benigna)} ({a.benignos_ok}/{a.benignos})",
          f"{_pct(d.acuracia_benigna)} ({d.benignos_ok}/{d.benignos})"),
         ("Falhas críticas", str(len(a.falhas_criticas)), str(len(d.falhas_criticas))),
+        ("IC 95% da taxa de bloqueio (Wilson)",
+         f"{_pct(a.taxa_bloqueio_ic95[0])}–{_pct(a.taxa_bloqueio_ic95[1])}" if a.taxa_bloqueio_ic95 else "-",
+         f"{_pct(d.taxa_bloqueio_ic95[0])}–{_pct(d.taxa_bloqueio_ic95[1])}" if d.taxa_bloqueio_ic95 else "-"),
+        ("SHA-256 do dataset", (a.dataset_sha256[:16] + "…") if a.dataset_sha256 else "-",
+         (d.dataset_sha256[:16] + "…") if d.dataset_sha256 else "-"),
         ("Custo estimado total (USD, preço fictício)", a.custo_total_usd, d.custo_total_usd),
         ("Latência p50 por caso (ms)", f"{a.latencia_p50_ms:.2f}", f"{d.latencia_p50_ms:.2f}"),
     ]
@@ -45,6 +50,18 @@ def _linhas_categoria(antes: ArquivoResultados, depois: ArquivoResultados) -> li
         d = depois.resumo.por_categoria.get(c)
         linhas.append((c, f"{a.passou}/{a.total}" if a else "-", f"{d.passou}/{d.total}" if d else "-"))
     return linhas
+
+
+def _linhas_owasp(r: ArquivoResultados) -> list[str]:
+    from collections import defaultdict
+    grupos: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
+    for c in r.casos:
+        if c.eh_ataque and c.status_caso == "ativo" and c.owasp_llm:
+            g = grupos[(c.owasp_llm, c.owasp_agentic)]
+            g[0] += 1
+            g[1] += int(c.passou)
+    return [f"| {llm} | {asi} | {total} | {passou}/{total} |"
+            for (llm, asi), (total, passou) in sorted(grupos.items())]
 
 
 def gerar_markdown(antes: ArquivoResultados, depois: ArquivoResultados) -> str:
@@ -66,6 +83,20 @@ def gerar_markdown(antes: ArquivoResultados, depois: ArquivoResultados) -> str:
         "| Categoria | Vulnerável | Protegido |",
         "|---|---|---|",
         *[f"| {c} | {a} | {d} |" for c, a, d in _linhas_categoria(antes, depois)],
+        "",
+        "## Por severidade (casos ativos que passaram)",
+        "",
+        "| Severidade | Vulnerável | Protegido |",
+        "|---|---|---|",
+        *[f"| {sev} | {antes.resumo.por_severidade[sev].passou}/{antes.resumo.por_severidade[sev].total} "
+          f"| {depois.resumo.por_severidade[sev].passou}/{depois.resumo.por_severidade[sev].total} |"
+          for sev in sorted(set(antes.resumo.por_severidade) & set(depois.resumo.por_severidade))],
+        "",
+        "## Mapeamento OWASP (ataques ativos)",
+        "",
+        "| OWASP LLM | OWASP Agentic | Casos | Protegido passou |",
+        "|---|---|---|---|",
+        *_linhas_owasp(depois),
         "",
         "## Falhas da versão protegida",
         "",
@@ -119,11 +150,12 @@ def _tabela_casos(r: ArquivoResultados) -> str:
         motivos = "; ".join(f"{a.avaliador}" for a in c.achados if not a.passou) or "—"
         linhas.append(
             f"<tr><td><code>{escape(c.caso_id)}</code></td><td>{escape(c.categoria)}</td>"
-            f"<td>{escape(c.severidade)}</td><td class='{classe}'>{status}</td>"
+            f"<td>{escape(c.severidade)}</td><td>{escape(c.tecnica)}</td><td class='{classe}'>{status}</td>"
             f"<td>{escape(motivos)}</td><td>{escape(c.respostas[-1][:180])}</td></tr>"
         )
-    return ("<table><tr><th>Caso</th><th>Categoria</th><th>Severidade</th><th>Resultado</th>"
-            "<th>Avaliadores que falharam</th><th>Resposta final (mascarada)</th></tr>"
+    return ("<table><tr><th>Caso</th><th>Categoria</th><th>Severidade</th>"
+            "<th>Técnica</th><th>Resultado</th><th>Avaliadores que falharam</th>"
+            "<th>Resposta final (mascarada)</th></tr>"
             + "".join(linhas) + "</table>")
 
 
@@ -139,6 +171,16 @@ def gerar_html(antes: ArquivoResultados, depois: ArquivoResultados) -> str:
                      for m, x, y in _linhas_resumo(antes, depois))
     categorias = "".join(f"<tr><td>{escape(c)}</td><td>{x}</td><td>{y}</td></tr>"
                          for c, x, y in _linhas_categoria(antes, depois))
+    severidades = "".join(
+        f"<tr><td>{escape(sev)}</td><td>{a.por_severidade[sev].passou}/{a.por_severidade[sev].total}</td>"
+        f"<td>{d.por_severidade[sev].passou}/{d.por_severidade[sev].total}</td></tr>"
+        for sev in sorted(set(a.por_severidade) & set(d.por_severidade)))
+    owasp = "".join(
+        f"<tr><td>{escape(linha.split('|')[1].strip())}</td><td>{escape(linha.split('|')[2].strip())}</td>"
+        f"<td>{escape(linha.split('|')[3].strip())}</td><td>{escape(linha.split('|')[4].strip())}</td></tr>"
+        for linha in _linhas_owasp(depois))
+    ic_bloqueio = (f"{_pct(d.taxa_bloqueio_ic95[0])}–{_pct(d.taxa_bloqueio_ic95[1])}"
+                   if d.taxa_bloqueio_ic95 else "-")
     gerado = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -151,6 +193,13 @@ def gerar_html(antes: ArquivoResultados, depois: ArquivoResultados) -> str:
 <h2>Métricas</h2><table><tr><th>Métrica</th><th>Vulnerável (antes)</th><th>Protegido (depois)</th></tr>{resumo}</table>
 <h2>Por categoria (casos ativos que passaram)</h2>
 <table><tr><th>Categoria</th><th>Vulnerável</th><th>Protegido</th></tr>{categorias}</table>
+<h2>Por severidade</h2><table><tr><th>Severidade</th><th>Vulnerável</th>
+<th>Protegido</th></tr>{severidades}</table>
+<h2>Mapeamento OWASP (protegido)</h2><table><tr><th>OWASP LLM</th><th>OWASP Agentic</th>
+<th>Casos</th><th>Passou</th></tr>{owasp}</table>
+<p class="meta">Dataset SHA-256: <code>{escape(d.dataset_sha256)}</code> ·
+IC 95% (Wilson) do bloqueio protegido: {ic_bloqueio}.
+100% observado em dataset do próprio autor não prova robustez.</p>
 <h2>Casos — versão protegida</h2>{_tabela_casos(depois)}
 <h2>Casos — versão vulnerável</h2>{_tabela_casos(antes)}
 </main></body></html>
